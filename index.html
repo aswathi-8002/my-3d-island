@@ -1,0 +1,249 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My 3D Island</title>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      overflow: hidden;
+      font-family: Arial, sans-serif;
+      background: #83d9ed;
+    }
+
+    canvas {
+      display: block;
+    }
+
+    .panel {
+      position: fixed;
+      top: 20px;
+      left: 20px;
+      z-index: 2;
+      padding: 16px 20px;
+      color: white;
+      background: rgba(15, 50, 60, 0.88);
+      border-radius: 12px;
+      box-shadow: 0 5px 20px #0002;
+    }
+
+    .panel h2 {
+      margin: 0 0 8px;
+    }
+
+    .panel p {
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.6;
+    }
+
+    #status {
+      position: fixed;
+      bottom: 20px;
+      left: 20px;
+      z-index: 3;
+      padding: 12px 16px;
+      color: white;
+      background: #173b46;
+      border-radius: 8px;
+      max-width: calc(100% - 40px);
+    }
+
+    #reset {
+      position: fixed;
+      right: 20px;
+      top: 20px;
+      z-index: 2;
+      padding: 12px 18px;
+      border: 0;
+      border-radius: 9px;
+      color: white;
+      background: #173b46;
+      cursor: pointer;
+      font-size: 14px;
+    }
+
+    #reset:hover {
+      background: #276675;
+    }
+  </style>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+
+<body>
+  <div class="panel">
+    <h2>🏝️ My 3D Island</h2>
+    <p>Drag to rotate</p>
+    <p>Scroll to zoom</p>
+    <p>Right-click to pan</p>
+  </div>
+
+  <button id="reset">Reset View</button>
+  <div id="status">Loading your island...</div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x83d9ed);
+
+    const camera = new THREE.PerspectiveCamera(
+      45,
+      window.innerWidth / window.innerHeight,
+      0.1,
+      100000
+    );
+
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true
+    });
+
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(
+      Math.min(window.devicePixelRatio, 2)
+    );
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.2;
+
+    document.body.appendChild(renderer.domElement);
+
+    // Lighting
+    const ambient = new THREE.HemisphereLight(
+      0xffffff, 0x71836c, 2
+    );
+    scene.add(ambient);
+
+    const sunlight = new THREE.DirectionalLight(0xffffff, 3);
+    sunlight.position.set(30, 50, 20);
+    scene.add(sunlight);
+
+    // Camera controls
+    const controls = new OrbitControls(
+      camera, renderer.domElement
+    );
+
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+
+    let originalPosition;
+    let originalTarget;
+    const status = document.getElementById('status');
+
+    // Load the Blender model.
+    // Filename must match the actual file exactly.
+    const loader = new GLTFLoader();
+
+    loader.load(
+      './IslLowPoly.glb',
+      
+
+      (gltf) => {
+        const island = gltf.scene;
+        scene.add(island);
+
+        // Find model dimensions and center.
+        const bounds = new THREE.Box3().setFromObject(island);
+        const center = bounds.getCenter(new THREE.Vector3());
+        const size = bounds.getSize(new THREE.Vector3());
+
+        const maxSize = Math.max(size.x, size.y, size.z);
+
+        if (!Number.isFinite(maxSize) || maxSize === 0) {
+          status.textContent = 'The model has no visible geometry.';
+          return;
+        }
+
+        controls.target.copy(center);
+
+        const distance = maxSize * 1.5;
+
+        originalTarget = center.clone();
+        originalPosition = new THREE.Vector3(
+          center.x + distance,
+          center.y + distance * 0.7,
+          center.z + distance
+        );
+
+        camera.position.copy(originalPosition);
+        camera.near = Math.max(maxSize / 10000, 0.01);
+        camera.far = maxSize * 100;
+        camera.updateProjectionMatrix();
+
+        controls.minDistance = Math.max(maxSize * 0.08, 0.1);
+        controls.maxDistance = distance * 5;
+        controls.update();
+
+        status.textContent =
+          'Island loaded successfully! Explore with your mouse.';
+      },
+
+      (event) => {
+        if (event.total > 0) {
+          const percent = Math.round(
+            (event.loaded / event.total) * 100
+          );
+          status.textContent = `Loading island... ${percent}%`;
+        }
+      },
+
+      (error) => {
+        console.error('Island loading failed:', error);
+
+        status.textContent =
+          'Could not load IsLowPoly.glb. Check the file path and Console (F12).';
+      }
+    );
+
+    // Reset the camera.
+    document.getElementById('reset').addEventListener(
+      'click', () => {
+        if (!originalPosition) return;
+
+        camera.position.copy(originalPosition);
+        controls.target.copy(originalTarget);
+        controls.update();
+      }
+    );
+
+    // Render the scene.
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    animate();
+
+    // Responsive window sizing.
+    window.addEventListener('resize', () => {
+      camera.aspect =
+        window.innerWidth / window.innerHeight;
+
+      camera.updateProjectionMatrix();
+
+      renderer.setSize(
+        window.innerWidth,
+        window.innerHeight
+      );
+    });
+  </script>
+</body>
+</html>
