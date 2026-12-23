@@ -1,0 +1,814 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>My 3D Island</title>
+
+<style>
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  font-family: Arial, sans-serif;
+  background: #83d9ed;
+}
+
+canvas {
+  display: block;
+}
+
+.panel {
+  position: fixed;
+  top: 20px;
+  left: 20px;
+  z-index: 2;
+  padding: 16px 20px;
+  color: white;
+  background: rgba(15, 50, 60, 0.88);
+  border-radius: 12px;
+  box-shadow: 0 5px 20px #0002;
+}
+
+.panel h2 {
+  margin: 0 0 8px;
+}
+
+.panel p {
+  margin: 4px 0;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+#status {
+  position: fixed;
+  bottom: 20px;
+  left: 20px;
+  z-index: 3;
+  padding: 12px 16px;
+  color: white;
+  background: #173b46;
+  border-radius: 8px;
+  max-width: calc(100% - 40px);
+}
+
+#reset {
+  position: fixed;
+  right: 20px;
+  top: 20px;
+  z-index: 2;
+  padding: 12px 18px;
+  border: 0;
+  border-radius: 9px;
+  color: white;
+  background: #173b46;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+#reset:hover {
+  background: #276675;
+}
+</style>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+
+<body>
+
+<div class="panel">
+  <h2>🏝️ My 3D Island</h2>
+  <p>W - Forward</p>
+  <p>S - Backward</p>
+  <p>A - Left</p>
+  <p>D - Right</p>
+  <p>Mouse - Rotate camera</p>
+  <p>Scroll - Zoom</p>
+  <p>Right-click - Pan</p>
+</div>
+
+<button id="reset">Reset View</button>
+
+<div id="status">Loading island...</div>
+
+<script type="module">
+
+import * as THREE from 'three';
+
+import { GLTFLoader } from
+'three/addons/loaders/GLTFLoader.js';
+
+import { OrbitControls } from
+'three/addons/controls/OrbitControls.js';
+
+// ----------------------------------
+// SCENE
+// ----------------------------------
+
+const scene = new THREE.Scene();
+
+scene.background = new THREE.Color(0x83d9ed);
+
+// CAMERA
+
+const camera = new THREE.PerspectiveCamera(
+  45,
+  window.innerWidth / window.innerHeight,
+  0.1,
+  100000
+);
+
+// RENDERER
+
+const renderer = new THREE.WebGLRenderer({
+  antialias: true
+});
+
+renderer.setSize(
+  window.innerWidth,
+  window.innerHeight
+);
+
+renderer.setPixelRatio(
+  Math.min(window.devicePixelRatio, 2)
+);
+
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+
+renderer.toneMappingExposure = 1.2;
+
+document.body.appendChild(renderer.domElement);
+
+// ----------------------------------
+// LIGHTING
+// ----------------------------------
+
+const ambient = new THREE.HemisphereLight(
+  0xffffff,
+  0x71836c,
+  2
+);
+
+scene.add(ambient);
+
+const sunlight = new THREE.DirectionalLight(
+  0xffffff,
+  3
+);
+
+sunlight.position.set(30, 50, 20);
+
+scene.add(sunlight);
+
+// ----------------------------------
+// CAMERA CONTROLS
+// ----------------------------------
+
+const controls = new OrbitControls(
+  camera,
+  renderer.domElement
+);
+
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+
+// ----------------------------------
+// VARIABLES
+// ----------------------------------
+
+const loader = new GLTFLoader();
+
+const status = document.getElementById('status');
+
+const clock = new THREE.Clock();
+
+let island;
+let player;
+let characterMesh;
+
+let mixer;
+let walkAction;
+
+let terrainMeshes = [];
+
+let islandSize = 10;
+
+let characterHeight = 1;
+
+let footOffset = 0;
+
+let moveSpeed = 3;
+
+let originalPosition;
+let originalTarget;
+
+let cameraFollowing = false;
+
+const keys = {};
+
+const raycaster = new THREE.Raycaster();
+
+const down = new THREE.Vector3(0, -1, 0);
+
+const up = new THREE.Vector3(0, 1, 0);
+
+const forward = new THREE.Vector3();
+
+const right = new THREE.Vector3();
+
+const direction = new THREE.Vector3();
+
+const cameraTarget = new THREE.Vector3();
+
+// ----------------------------------
+// KEYBOARD CONTROLS
+// ----------------------------------
+
+window.addEventListener('keydown', (event) => {
+
+  const key = event.key.toLowerCase();
+
+  if (['w', 'a', 's', 'd'].includes(key)) {
+
+    event.preventDefault();
+
+    keys[key] = true;
+
+  }
+
+});
+
+window.addEventListener('keyup', (event) => {
+
+  keys[event.key.toLowerCase()] = false;
+
+});
+
+window.addEventListener('blur', () => {
+
+  Object.keys(keys).forEach(key => {
+    keys[key] = false;
+  });
+
+});
+
+// ----------------------------------
+// CHECK CHARACTER HIERARCHY
+// ----------------------------------
+
+function isCharacterPart(object) {
+
+  let current = object;
+
+  while (current && current !== island) {
+
+    if (current === player) {
+      return true;
+    }
+
+    current = current.parent;
+
+  }
+
+  return false;
+
+}
+
+// ----------------------------------
+// LOAD ONE GLB FILE ONLY
+// ----------------------------------
+
+loader.load(
+
+  './3disland.glb',
+
+  (gltf) => {
+
+    island = gltf.scene;
+
+    scene.add(island);
+
+    island.updateMatrixWorld(true);
+
+    // ISLAND DIMENSIONS
+
+    const islandBounds = new THREE.Box3()
+      .setFromObject(island);
+
+    const islandCenter = islandBounds.getCenter(
+      new THREE.Vector3()
+    );
+
+    const islandDimensions = islandBounds.getSize(
+      new THREE.Vector3()
+    );
+
+    islandSize = Math.max(
+      islandDimensions.x,
+      islandDimensions.y,
+      islandDimensions.z
+    );
+
+    if (!Number.isFinite(islandSize) || islandSize === 0) {
+
+      status.textContent = 'Invalid island model.';
+
+      return;
+
+    }
+
+    // ----------------------------------
+    // CAMERA INITIAL POSITION
+    // ----------------------------------
+
+    const distance = islandSize * 1.5;
+
+    originalTarget = islandCenter.clone();
+
+    originalPosition = new THREE.Vector3(
+      islandCenter.x + distance,
+      islandCenter.y + distance * 0.7,
+      islandCenter.z + distance
+    );
+
+    camera.position.copy(originalPosition);
+
+    camera.near = Math.max(islandSize / 10000, 0.01);
+
+    camera.far = islandSize * 100;
+
+    camera.updateProjectionMatrix();
+
+    controls.target.copy(originalTarget);
+
+    controls.minDistance = Math.max(
+      islandSize * 0.08,
+      0.1
+    );
+
+    controls.maxDistance = distance * 5;
+
+    controls.update();
+
+    // ----------------------------------
+    // FIND EXISTING CHARACTER
+    // ----------------------------------
+
+    player = island.getObjectByName('rig');
+
+    characterMesh = island.getObjectByName('character');
+
+    console.log('Player:', player);
+
+    console.log('Character mesh:', characterMesh);
+
+    // CHECK PLAYER
+
+    if (!player) {
+
+      status.textContent =
+        'Rig not found. Check the exported GLB hierarchy.';
+
+      console.error(
+        'Available objects:',
+        island.children
+      );
+
+      return;
+
+    }
+
+    if (!characterMesh) {
+
+      status.textContent =
+        'Character mesh not found in GLB.';
+
+      return;
+
+    }
+
+    // ----------------------------------
+    // CHARACTER DIMENSIONS
+    // ----------------------------------
+
+    island.updateMatrixWorld(true);
+
+    const characterBounds = new THREE.Box3()
+      .setFromObject(player);
+
+    characterHeight =
+      characterBounds.max.y -
+      characterBounds.min.y;
+
+    footOffset =
+      characterBounds.min.y -
+      player.getWorldPosition(
+        new THREE.Vector3()
+      ).y;
+
+    // ----------------------------------
+    // FIND TERRAIN MESHES
+    // ----------------------------------
+
+    terrainMeshes = [];
+
+    island.traverse((object) => {
+
+      if (
+        object.isMesh &&
+        !isCharacterPart(object)
+      ) {
+
+        terrainMeshes.push(object);
+
+      }
+
+    });
+
+    console.log('Terrain meshes:', terrainMeshes);
+
+    // ----------------------------------
+    // LOAD EXISTING WALK ANIMATION
+    // ----------------------------------
+
+    console.log(
+      'Available animations:',
+      gltf.animations.map(clip => clip.name)
+    );
+
+    mixer = new THREE.AnimationMixer(island);
+
+    if (gltf.animations.length > 0) {
+
+      const walkClip =
+        gltf.animations.find(clip =>
+          /walk/i.test(clip.name)
+        ) || gltf.animations[0];
+
+      walkAction = mixer.clipAction(walkClip);
+
+      walkAction.play();
+
+      walkAction.paused = true;
+
+      console.log(
+        'Walking animation:',
+        walkClip.name
+      );
+
+    } else {
+
+      console.warn('No animation found in GLB.');
+
+    }
+
+    // ----------------------------------
+    // INITIAL CHARACTER POSITION
+    // ----------------------------------
+
+    const playerWorldPosition =
+      player.getWorldPosition(
+        new THREE.Vector3()
+      );
+
+    const ground = getGroundHeight(
+      playerWorldPosition.x,
+      playerWorldPosition.z
+    );
+
+    if (ground !== null) {
+
+      const desiredWorldY = ground - footOffset;
+
+      const parent = player.parent;
+
+      if (parent) {
+
+        const localPosition = new THREE.Vector3(
+          playerWorldPosition.x,
+          desiredWorldY,
+          playerWorldPosition.z
+        );
+
+        parent.worldToLocal(localPosition);
+
+        player.position.y = localPosition.y;
+
+      }
+
+    }
+
+    moveSpeed = Math.max(
+      characterHeight * 1.5,
+      0.5
+    );
+
+    status.textContent =
+      'Island loaded! Press W A S D to walk.';
+
+    console.log('Player ready!');
+
+  },
+
+  (event) => {
+
+    if (event.total > 0) {
+
+      const percent = Math.round(
+        event.loaded / event.total * 100
+      );
+
+      status.textContent =
+        `Loading island... ${percent}%`;
+
+    }
+
+  },
+
+  (error) => {
+
+    console.error('Loading error:', error);
+
+    status.textContent =
+      'Could not load 3disland.glb.';
+
+  }
+
+);
+
+// ----------------------------------
+// GROUND DETECTION
+// ----------------------------------
+
+function getGroundHeight(x, z) {
+
+  if (!terrainMeshes.length) return null;
+
+  island.updateMatrixWorld(true);
+
+  const origin = new THREE.Vector3(
+    x,
+    islandSize * 3,
+    z
+  );
+
+  raycaster.set(origin, down);
+
+  raycaster.far = islandSize * 6;
+
+  const hits = raycaster.intersectObjects(
+    terrainMeshes,
+    false
+  );
+
+  for (const hit of hits) {
+
+    const normal = hit.face.normal.clone();
+
+    normal.transformDirection(
+      hit.object.matrixWorld
+    );
+
+    // Accept upward-facing terrain.
+
+    if (normal.y > 0.45) {
+
+      return hit.point.y;
+
+    }
+
+  }
+
+  return null;
+
+}
+
+// ----------------------------------
+// CHARACTER MOVEMENT
+// ----------------------------------
+
+function updateMovement(delta) {
+
+  if (!player) return;
+
+  direction.set(0, 0, 0);
+
+  // CAMERA RELATIVE MOVEMENT
+
+  camera.getWorldDirection(forward);
+
+  forward.y = 0;
+
+  forward.normalize();
+
+  right.crossVectors(forward, up).normalize();
+
+  if (keys['w']) direction.add(forward);
+
+  if (keys['s']) direction.sub(forward);
+
+  if (keys['d']) direction.add(right);
+
+  if (keys['a']) direction.sub(right);
+
+  const moving = direction.lengthSq() > 0;
+
+  if (moving) {
+
+    direction.normalize();
+
+    const currentWorldPosition =
+      player.getWorldPosition(
+        new THREE.Vector3()
+      );
+
+    const nextX =
+      currentWorldPosition.x +
+      direction.x * moveSpeed * delta;
+
+    const nextZ =
+      currentWorldPosition.z +
+      direction.z * moveSpeed * delta;
+
+    const ground = getGroundHeight(nextX, nextZ);
+
+    if (ground !== null) {
+
+      const desiredWorldY = ground - footOffset;
+
+      const heightDifference = Math.abs(
+        desiredWorldY - currentWorldPosition.y
+      );
+
+      // Prevent sudden large terrain jumps.
+
+      if (
+        heightDifference <= characterHeight * 0.4
+      ) {
+
+        const nextWorldPosition = new THREE.Vector3(
+          nextX,
+          desiredWorldY,
+          nextZ
+        );
+
+        player.parent.worldToLocal(
+          nextWorldPosition
+        );
+
+        player.position.x = nextWorldPosition.x;
+
+        player.position.z = nextWorldPosition.z;
+
+        player.position.y +=
+          (nextWorldPosition.y - player.position.y) *
+          Math.min(delta * 12, 1);
+
+      }
+
+    }
+
+    // FACE MOVEMENT DIRECTION
+
+    const angle = Math.atan2(
+      direction.x,
+      direction.z
+    );
+
+    player.rotation.y = angle;
+
+    // WALK ANIMATION
+
+    if (walkAction) {
+
+      walkAction.paused = false;
+
+      walkAction.timeScale = 1;
+
+    }
+
+    cameraFollowing = true;
+
+  } else {
+
+    // STOP WALKING ANIMATION
+
+    if (walkAction) {
+
+      walkAction.paused = true;
+
+    }
+
+  }
+
+  // CAMERA FOLLOW
+
+  if (cameraFollowing) {
+
+    const worldPosition =
+      player.getWorldPosition(
+        new THREE.Vector3()
+      );
+
+    cameraTarget.set(
+      worldPosition.x,
+      worldPosition.y + characterHeight * 0.6,
+      worldPosition.z
+    );
+
+    const difference = cameraTarget
+      .clone()
+      .sub(controls.target);
+
+    camera.position.add(difference);
+
+    controls.target.add(difference);
+
+  }
+
+}
+
+// ----------------------------------
+// RESET CAMERA
+// ----------------------------------
+
+document.getElementById('reset').addEventListener(
+  'click',
+  () => {
+
+    if (!originalPosition) return;
+
+    camera.position.copy(originalPosition);
+
+    controls.target.copy(originalTarget);
+
+    cameraFollowing = false;
+
+    controls.update();
+
+  }
+);
+
+// ----------------------------------
+// ANIMATION LOOP
+// ----------------------------------
+
+function animate() {
+
+  requestAnimationFrame(animate);
+
+  const delta = Math.min(
+    clock.getDelta(),
+    0.05
+  );
+
+  updateMovement(delta);
+
+  if (mixer) {
+
+    mixer.update(delta);
+
+  }
+
+  controls.update();
+
+  renderer.render(scene, camera);
+
+}
+
+animate();
+
+// ----------------------------------
+// RESPONSIVE
+// ----------------------------------
+
+window.addEventListener('resize', () => {
+
+  camera.aspect =
+    window.innerWidth / window.innerHeight;
+
+  camera.updateProjectionMatrix();
+
+  renderer.setSize(
+    window.innerWidth,
+    window.innerHeight
+  );
+
+});
+
+</script>
+</body>
+</html>
