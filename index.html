@@ -1,0 +1,1196 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+
+<title>My 3D Island</title>
+
+<style>
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  font-family: Arial, sans-serif;
+  background: #83d9ed;
+  touch-action: none;
+}
+
+canvas {
+  display: block;
+}
+
+.panel {
+  position: fixed;
+  top: 20px;
+  left: 20px;
+  z-index: 2;
+  padding: 16px 20px;
+  color: white;
+  background: rgba(15, 50, 60, 0.88);
+  border-radius: 12px;
+  box-shadow: 0 5px 20px #0002;
+  pointer-events: none;
+}
+
+.panel h2 {
+  margin: 0 0 8px;
+}
+
+.panel p {
+  margin: 4px 0;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+#status {
+  position: fixed;
+  bottom: 20px;
+  left: 20px;
+  z-index: 3;
+  padding: 12px 16px;
+  color: white;
+  background: #173b46;
+  border-radius: 8px;
+  max-width: calc(100% - 40px);
+  pointer-events: none;
+}
+
+#reset {
+  position: fixed;
+  right: 20px;
+  top: 20px;
+  z-index: 5;
+  padding: 12px 18px;
+  border: 0;
+  border-radius: 9px;
+  color: white;
+  background: #173b46;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+/* MOBILE CONTROLS */
+
+.mobile-controls {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.dpad {
+  position: absolute;
+  left: 25px;
+  bottom: 35px;
+  width: 165px;
+  height: 165px;
+  pointer-events: none;
+}
+
+.control-btn {
+  position: absolute;
+  width: 52px;
+  height: 52px;
+  border: 2px solid rgba(255,255,255,0.65);
+  border-radius: 14px;
+  background: rgba(20, 55, 65, 0.78);
+  color: white;
+  font-size: 25px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+.control-btn:active,
+.control-btn.pressed {
+  background: #3194a7;
+  transform: scale(0.92);
+}
+
+.up {
+  top: 0;
+  left: 56px;
+}
+
+.down {
+  bottom: 0;
+  left: 56px;
+}
+
+.left {
+  top: 56px;
+  left: 0;
+}
+
+.right {
+  top: 56px;
+  right: 0;
+}
+
+/* JUMP BUTTON */
+
+#jumpBtn {
+  position: absolute;
+  right: 35px;
+  bottom: 65px;
+  width: 82px;
+  height: 82px;
+  border-radius: 50%;
+  border: 3px solid rgba(255,255,255,0.7);
+  background: rgba(20, 55, 65, 0.82);
+  color: white;
+  font-weight: bold;
+  font-size: 15px;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#jumpBtn:active {
+  background: #3194a7;
+  transform: scale(0.92);
+}
+
+/* SHOW CONTROLS ON MOBILE */
+
+@media (max-width: 768px), (pointer: coarse) {
+
+  .mobile-controls {
+    display: block;
+  }
+
+  .panel {
+    top: 12px;
+    left: 10px;
+    padding: 10px 12px;
+  }
+
+  .panel h2 {
+    font-size: 16px;
+  }
+
+  .panel p {
+    font-size: 10px;
+    line-height: 1.4;
+  }
+
+  #reset {
+    top: 12px;
+    right: 10px;
+    padding: 10px 12px;
+    font-size: 12px;
+  }
+
+  #status {
+    bottom: 12px;
+    left: 10px;
+    font-size: 11px;
+    padding: 9px 12px;
+    max-width: 65%;
+  }
+
+  .dpad {
+    left: 18px;
+    bottom: 28px;
+    transform: scale(0.9);
+    transform-origin: bottom left;
+  }
+
+  #jumpBtn {
+    right: 22px;
+    bottom: 48px;
+    width: 72px;
+    height: 72px;
+  }
+}
+</style>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+
+<body>
+
+<div class="panel">
+  <h2>🏝️ My 3D Island</h2>
+  <p>W - Forward</p>
+  <p>S - Backward</p>
+  <p>A - Left</p>
+  <p>D - Right</p>
+  <p>Mouse / Touch - Rotate camera</p>
+  <p>Scroll / Pinch - Zoom</p>
+</div>
+
+<button id="reset">Reset View</button>
+
+<div id="status">Loading island...</div>
+
+<!-- MOBILE TOUCH CONTROLS -->
+
+<div class="mobile-controls">
+
+  <div class="dpad">
+
+    <button class="control-btn up" data-key="w">▲</button>
+
+    <button class="control-btn down" data-key="s">▼</button>
+
+    <button class="control-btn left" data-key="a">◀</button>
+
+    <button class="control-btn right" data-key="d">▶</button>
+
+  </div>
+
+  <button id="jumpBtn">JUMP</button>
+
+</div>
+
+<script type="module">
+
+import * as THREE from 'three';
+
+import { GLTFLoader } from
+'three/addons/loaders/GLTFLoader.js';
+
+import { OrbitControls } from
+'three/addons/controls/OrbitControls.js';
+
+// ----------------------------------
+// SCENE
+// ----------------------------------
+
+const scene = new THREE.Scene();
+
+scene.background = new THREE.Color(0x83d9ed);
+
+// CAMERA
+
+const camera = new THREE.PerspectiveCamera(
+  45,
+  window.innerWidth / window.innerHeight,
+  0.1,
+  100000
+);
+
+// RENDERER
+
+const renderer = new THREE.WebGLRenderer({
+  antialias: true
+});
+
+renderer.setSize(
+  window.innerWidth,
+  window.innerHeight
+);
+
+renderer.setPixelRatio(
+  Math.min(window.devicePixelRatio, 2)
+);
+
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+
+renderer.toneMappingExposure = 1.2;
+
+document.body.appendChild(renderer.domElement);
+
+// ----------------------------------
+// LIGHTING
+// ----------------------------------
+
+const ambient = new THREE.HemisphereLight(
+  0xffffff,
+  0x71836c,
+  2
+);
+
+scene.add(ambient);
+
+const sunlight = new THREE.DirectionalLight(
+  0xffffff,
+  3
+);
+
+sunlight.position.set(30, 50, 20);
+
+scene.add(sunlight);
+
+// ----------------------------------
+// CAMERA CONTROLS
+// ----------------------------------
+
+const controls = new OrbitControls(
+  camera,
+  renderer.domElement
+);
+
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+
+// ----------------------------------
+// VARIABLES
+// ----------------------------------
+
+const loader = new GLTFLoader();
+
+const status = document.getElementById('status');
+
+const clock = new THREE.Clock();
+
+let island;
+let player;
+let characterMesh;
+
+let mixer;
+let walkAction;
+
+let terrainMeshes = [];
+
+let islandSize = 10;
+
+let characterHeight = 1;
+
+let footOffset = 0;
+
+let moveSpeed = 3;
+
+let originalPosition;
+let originalTarget;
+
+let cameraFollowing = false;
+
+// JUMP VARIABLES
+
+let isJumping = false;
+
+let jumpRequested = false;
+
+let verticalVelocity = 0;
+
+let gravity = 18;
+
+let jumpStrength = 6;
+
+// KEYBOARD AND TOUCH
+
+const keys = {
+  w: false,
+  a: false,
+  s: false,
+  d: false
+};
+
+const raycaster = new THREE.Raycaster();
+
+const down = new THREE.Vector3(0, -1, 0);
+
+const up = new THREE.Vector3(0, 1, 0);
+
+const forward = new THREE.Vector3();
+
+const right = new THREE.Vector3();
+
+const direction = new THREE.Vector3();
+
+const cameraTarget = new THREE.Vector3();
+
+// ----------------------------------
+// KEYBOARD CONTROLS
+// ----------------------------------
+
+window.addEventListener('keydown', (event) => {
+
+  const key = event.key.toLowerCase();
+
+  if (keys.hasOwnProperty(key)) {
+
+    event.preventDefault();
+
+    keys[key] = true;
+
+  }
+
+  if (key === ' ' || key === 'spacebar') {
+
+    event.preventDefault();
+
+    jumpRequested = true;
+
+  }
+
+});
+
+window.addEventListener('keyup', (event) => {
+
+  const key = event.key.toLowerCase();
+
+  if (keys.hasOwnProperty(key)) {
+
+    keys[key] = false;
+
+  }
+
+});
+
+window.addEventListener('blur', () => {
+
+  Object.keys(keys).forEach(key => {
+    keys[key] = false;
+  });
+
+});
+
+// ----------------------------------
+// MOBILE TOUCH BUTTONS
+// ----------------------------------
+
+const touchButtons = document.querySelectorAll(
+  '.control-btn'
+);
+
+touchButtons.forEach(button => {
+
+  const key = button.dataset.key;
+
+  button.addEventListener('pointerdown', (event) => {
+
+    event.preventDefault();
+
+    keys[key] = true;
+
+    button.classList.add('pressed');
+
+    button.setPointerCapture(event.pointerId);
+
+  });
+
+  function releaseButton(event) {
+
+    event.preventDefault();
+
+    keys[key] = false;
+
+    button.classList.remove('pressed');
+
+  }
+
+  button.addEventListener('pointerup', releaseButton);
+
+  button.addEventListener('pointercancel', releaseButton);
+
+  button.addEventListener('lostpointercapture', () => {
+
+    keys[key] = false;
+
+    button.classList.remove('pressed');
+
+  });
+
+});
+
+// JUMP TOUCH BUTTON
+
+const jumpBtn = document.getElementById('jumpBtn');
+
+jumpBtn.addEventListener('pointerdown', (event) => {
+
+  event.preventDefault();
+
+  jumpRequested = true;
+
+  jumpBtn.setPointerCapture(event.pointerId);
+
+});
+
+// ----------------------------------
+// CHECK CHARACTER HIERARCHY
+// ----------------------------------
+
+function isCharacterPart(object) {
+
+  let current = object;
+
+  while (current && current !== island) {
+
+    if (current === player) {
+      return true;
+    }
+
+    current = current.parent;
+
+  }
+
+  return false;
+
+}
+
+// ----------------------------------
+// LOAD EXISTING GLB FILE
+// ----------------------------------
+
+loader.load(
+
+  './3disland.glb',
+
+  (gltf) => {
+
+    island = gltf.scene;
+
+    scene.add(island);
+
+    island.updateMatrixWorld(true);
+
+    // ISLAND DIMENSIONS
+
+    const islandBounds = new THREE.Box3()
+      .setFromObject(island);
+
+    const islandCenter = islandBounds.getCenter(
+      new THREE.Vector3()
+    );
+
+    const islandDimensions = islandBounds.getSize(
+      new THREE.Vector3()
+    );
+
+    islandSize = Math.max(
+      islandDimensions.x,
+      islandDimensions.y,
+      islandDimensions.z
+    );
+
+    if (!Number.isFinite(islandSize) || islandSize === 0) {
+
+      status.textContent = 'Invalid island model.';
+
+      return;
+
+    }
+
+    // ----------------------------------
+    // CAMERA INITIAL POSITION
+    // ----------------------------------
+
+    const distance = islandSize * 1.5;
+
+    originalTarget = islandCenter.clone();
+
+    originalPosition = new THREE.Vector3(
+      islandCenter.x + distance,
+      islandCenter.y + distance * 0.7,
+      islandCenter.z + distance
+    );
+
+    camera.position.copy(originalPosition);
+
+    camera.near = Math.max(islandSize / 10000, 0.01);
+
+    camera.far = islandSize * 100;
+
+    camera.updateProjectionMatrix();
+
+    controls.target.copy(originalTarget);
+
+    controls.minDistance = Math.max(
+      islandSize * 0.08,
+      0.1
+    );
+
+    controls.maxDistance = distance * 5;
+
+    controls.update();
+
+    // ----------------------------------
+    // FIND EXISTING CHARACTER
+    // ----------------------------------
+
+    player = island.getObjectByName('rig');
+
+    characterMesh = island.getObjectByName('character');
+
+    console.log('Player:', player);
+
+    console.log('Character mesh:', characterMesh);
+
+    if (!player) {
+
+      status.textContent =
+        'Rig not found. Check the GLB hierarchy.';
+
+      console.error('Available objects:', island.children);
+
+      return;
+
+    }
+
+    if (!characterMesh) {
+
+      status.textContent =
+        'Character mesh not found in GLB.';
+
+      return;
+
+    }
+
+    // ----------------------------------
+    // CHARACTER DIMENSIONS
+    // ----------------------------------
+
+    island.updateMatrixWorld(true);
+
+    const characterBounds = new THREE.Box3()
+      .setFromObject(player);
+
+    characterHeight =
+      characterBounds.max.y -
+      characterBounds.min.y;
+
+    footOffset =
+      characterBounds.min.y -
+      player.getWorldPosition(
+        new THREE.Vector3()
+      ).y;
+
+    // ----------------------------------
+    // FIND TERRAIN MESHES
+    // ----------------------------------
+
+    terrainMeshes = [];
+
+    island.traverse((object) => {
+
+      if (
+        object.isMesh &&
+        !isCharacterPart(object)
+      ) {
+
+        terrainMeshes.push(object);
+
+      }
+
+    });
+
+    console.log('Terrain meshes:', terrainMeshes);
+
+    // ----------------------------------
+    // LOAD EXISTING WALK ANIMATION
+    // ----------------------------------
+
+    console.log(
+      'Available animations:',
+      gltf.animations.map(clip => clip.name)
+    );
+
+    mixer = new THREE.AnimationMixer(island);
+
+    if (gltf.animations.length > 0) {
+
+      const walkClip =
+        gltf.animations.find(clip =>
+          /walk/i.test(clip.name)
+        ) || gltf.animations[0];
+
+      walkAction = mixer.clipAction(walkClip);
+
+      walkAction.play();
+
+      walkAction.paused = true;
+
+      console.log('Walking animation:', walkClip.name);
+
+    } else {
+
+      console.warn('No animation found in GLB.');
+
+    }
+
+    // ----------------------------------
+    // INITIAL CHARACTER POSITION
+    // ----------------------------------
+
+    const playerWorldPosition =
+      player.getWorldPosition(
+        new THREE.Vector3()
+      );
+
+    const ground = getGroundHeight(
+      playerWorldPosition.x,
+      playerWorldPosition.z
+    );
+
+    if (ground !== null) {
+
+      const desiredWorldY = ground - footOffset;
+
+      const parent = player.parent;
+
+      if (parent) {
+
+        const localPosition = new THREE.Vector3(
+          playerWorldPosition.x,
+          desiredWorldY,
+          playerWorldPosition.z
+        );
+
+        parent.worldToLocal(localPosition);
+
+        player.position.y = localPosition.y;
+
+      }
+
+    }
+
+    moveSpeed = Math.max(
+      characterHeight * 1.5,
+      0.5
+    );
+
+    // JUMP SETTINGS BASED ON CHARACTER SIZE
+
+    gravity = characterHeight * 18;
+
+    jumpStrength = Math.sqrt(
+      2 * gravity * characterHeight * 0.8
+    );
+
+    status.textContent =
+      'Island loaded! Use WASD or touch controls.';
+
+    console.log('Player ready!');
+
+  },
+
+  (event) => {
+
+    if (event.total > 0) {
+
+      const percent = Math.round(
+        event.loaded / event.total * 100
+      );
+
+      status.textContent =
+        `Loading island... ${percent}%`;
+
+    }
+
+  },
+
+  (error) => {
+
+    console.error('Loading error:', error);
+
+    status.textContent =
+      'Could not load 3disland.glb.';
+
+  }
+
+);
+
+// ----------------------------------
+// GROUND DETECTION
+// ----------------------------------
+
+function getGroundHeight(x, z) {
+
+  if (!terrainMeshes.length) return null;
+
+  island.updateMatrixWorld(true);
+
+  const origin = new THREE.Vector3(
+    x,
+    islandSize * 3,
+    z
+  );
+
+  raycaster.set(origin, down);
+
+  raycaster.far = islandSize * 6;
+
+  const hits = raycaster.intersectObjects(
+    terrainMeshes,
+    false
+  );
+
+  for (const hit of hits) {
+
+    const normal = hit.face.normal.clone();
+
+    normal.transformDirection(
+      hit.object.matrixWorld
+    );
+
+    if (normal.y > 0.45) {
+
+      return hit.point.y;
+
+    }
+
+  }
+
+  return null;
+
+}
+
+// ----------------------------------
+// SET PLAYER WORLD POSITION
+// ----------------------------------
+
+function setPlayerWorldPosition(position) {
+
+  const localPosition = position.clone();
+
+  player.parent.worldToLocal(localPosition);
+
+  player.position.copy(localPosition);
+
+}
+
+// ----------------------------------
+// CHARACTER MOVEMENT + JUMP
+// ----------------------------------
+
+function updateMovement(delta) {
+
+  if (!player) return;
+
+  direction.set(0, 0, 0);
+
+  // CAMERA RELATIVE MOVEMENT
+
+  camera.getWorldDirection(forward);
+
+  forward.y = 0;
+
+  forward.normalize();
+
+  right.crossVectors(forward, up).normalize();
+
+  if (keys.w) direction.add(forward);
+
+  if (keys.s) direction.sub(forward);
+
+  if (keys.d) direction.add(right);
+
+  if (keys.a) direction.sub(right);
+
+  const moving = direction.lengthSq() > 0;
+
+  const currentWorldPosition =
+    player.getWorldPosition(
+      new THREE.Vector3()
+    );
+
+  // ----------------------------------
+  // HORIZONTAL MOVEMENT
+  // ----------------------------------
+
+  if (moving) {
+
+    direction.normalize();
+
+    const nextX =
+      currentWorldPosition.x +
+      direction.x * moveSpeed * delta;
+
+    const nextZ =
+      currentWorldPosition.z +
+      direction.z * moveSpeed * delta;
+
+    const ground = getGroundHeight(nextX, nextZ);
+
+    const currentGround = getGroundHeight(
+      currentWorldPosition.x,
+      currentWorldPosition.z
+    );
+
+    if (ground !== null && currentGround !== null) {
+
+      const heightDifference = Math.abs(
+        ground - currentGround
+      );
+
+      // PREVENT WALKING OFF THE ISLAND
+      // AND PREVENT SUDDEN TERRAIN CHANGES
+
+      if (heightDifference <= characterHeight * 0.4) {
+
+        const nextWorldPosition =
+          player.getWorldPosition(
+            new THREE.Vector3()
+          );
+
+        nextWorldPosition.x = nextX;
+
+        nextWorldPosition.z = nextZ;
+
+        setPlayerWorldPosition(nextWorldPosition);
+
+      }
+
+    }
+
+    // FACE MOVEMENT DIRECTION
+
+    const angle = Math.atan2(
+      direction.x,
+      direction.z
+    );
+
+    player.rotation.y = angle;
+
+    cameraFollowing = true;
+
+  }
+
+  // ----------------------------------
+  // JUMP REQUEST
+  // ----------------------------------
+
+  if (jumpRequested) {
+
+    if (!isJumping) {
+
+      const currentPosition =
+        player.getWorldPosition(
+          new THREE.Vector3()
+        );
+
+      const ground = getGroundHeight(
+        currentPosition.x,
+        currentPosition.z
+      );
+
+      if (
+        ground !== null &&
+        currentPosition.y <= ground - footOffset + 0.15
+      ) {
+
+        isJumping = true;
+
+        verticalVelocity = jumpStrength;
+
+      }
+
+    }
+
+    jumpRequested = false;
+
+  }
+
+  // ----------------------------------
+  // JUMP PHYSICS
+  // ----------------------------------
+
+  if (isJumping) {
+
+    verticalVelocity -= gravity * delta;
+
+    const nextPosition =
+      player.getWorldPosition(
+        new THREE.Vector3()
+      );
+
+    nextPosition.y += verticalVelocity * delta;
+
+    const ground = getGroundHeight(
+      nextPosition.x,
+      nextPosition.z
+    );
+
+    const groundY =
+      ground !== null
+        ? ground - footOffset
+        : null;
+
+    // LAND ON TERRAIN
+
+    if (
+      groundY !== null &&
+      nextPosition.y <= groundY &&
+      verticalVelocity < 0
+    ) {
+
+      nextPosition.y = groundY;
+
+      verticalVelocity = 0;
+
+      isJumping = false;
+
+    }
+
+    setPlayerWorldPosition(nextPosition);
+
+  } else {
+
+    // KEEP CHARACTER ON TERRAIN
+
+    const currentPosition =
+      player.getWorldPosition(
+        new THREE.Vector3()
+      );
+
+    const ground = getGroundHeight(
+      currentPosition.x,
+      currentPosition.z
+    );
+
+    if (ground !== null) {
+
+      const desiredWorldY = ground - footOffset;
+
+      const localTarget = new THREE.Vector3(
+        currentPosition.x,
+        desiredWorldY,
+        currentPosition.z
+      );
+
+      player.parent.worldToLocal(localTarget);
+
+      player.position.y +=
+        (localTarget.y - player.position.y) *
+        Math.min(delta * 12, 1);
+
+    }
+
+  }
+
+  // ----------------------------------
+  // WALK ANIMATION
+  // ----------------------------------
+
+  if (walkAction) {
+
+    if (moving && !isJumping) {
+
+      walkAction.paused = false;
+
+      walkAction.timeScale = 1;
+
+    } else {
+
+      walkAction.paused = true;
+
+    }
+
+  }
+
+  // ----------------------------------
+  // CAMERA FOLLOW
+  // ----------------------------------
+
+  if (cameraFollowing) {
+
+    const worldPosition =
+      player.getWorldPosition(
+        new THREE.Vector3()
+      );
+
+    cameraTarget.set(
+      worldPosition.x,
+      worldPosition.y + characterHeight * 0.6,
+      worldPosition.z
+    );
+
+    const difference = cameraTarget
+      .clone()
+      .sub(controls.target);
+
+    camera.position.add(difference);
+
+    controls.target.add(difference);
+
+  }
+
+}
+
+// ----------------------------------
+// RESET CAMERA
+// ----------------------------------
+
+document.getElementById('reset').addEventListener(
+  'click',
+  () => {
+
+    if (!originalPosition) return;
+
+    camera.position.copy(originalPosition);
+
+    controls.target.copy(originalTarget);
+
+    cameraFollowing = false;
+
+    controls.update();
+
+  }
+);
+
+// ----------------------------------
+// ANIMATION LOOP
+// ----------------------------------
+
+function animate() {
+
+  requestAnimationFrame(animate);
+
+  const delta = Math.min(
+    clock.getDelta(),
+    0.05
+  );
+
+  updateMovement(delta);
+
+  if (mixer) {
+
+    mixer.update(delta);
+
+  }
+
+  controls.update();
+
+  renderer.render(scene, camera);
+
+}
+
+animate();
+
+// ----------------------------------
+// RESPONSIVE
+// ----------------------------------
+
+window.addEventListener('resize', () => {
+
+  camera.aspect =
+    window.innerWidth / window.innerHeight;
+
+  camera.updateProjectionMatrix();
+
+  renderer.setSize(
+    window.innerWidth,
+    window.innerHeight
+  );
+
+});
+
+</script>
+
+</body>
+</html>
